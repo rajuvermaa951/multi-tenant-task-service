@@ -8,6 +8,12 @@ public class MultiTenantTaskServiceApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(MultiTenantTaskServiceApplication.class, args);
+        
     }
-
+    
+  
+    
+    
+    
 }
+

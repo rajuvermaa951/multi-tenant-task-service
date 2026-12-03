@@ -1,7 +1,6 @@
 package com.taskservice.multitenanttaskservice.entity;
 
-import com.taskservice.multitenanttaskservice.entity.enums.Priority;
-import com.taskservice.multitenanttaskservice.entity.enums.TaskStatus;
+import com.taskservice.multitenanttaskservice.dto.enums.TaskStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -19,7 +18,7 @@ public class AssignedTask {
     private Long id;
 
     @Column(name = "task_id")
-    private String taskId;
+    private Long taskId;
 
     @Column(name = "user_id")
     private String userId;

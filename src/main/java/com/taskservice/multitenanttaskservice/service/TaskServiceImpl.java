@@ -1,135 +1,193 @@
 package com.taskservice.multitenanttaskservice.service;
 
-import com.taskservice.multitenanttaskservice.dto.*;
+import com.taskservice.multitenanttaskservice.auth.SecurityUserContext;
+import com.taskservice.multitenanttaskservice.auth.UserContext;
+import com.taskservice.multitenanttaskservice.dto.ApiResponse;
+import com.taskservice.multitenanttaskservice.dto.CommonUtils;
+import com.taskservice.multitenanttaskservice.dto.TaskDto;
+import com.taskservice.multitenanttaskservice.dto.enums.Priority;
+import com.taskservice.multitenanttaskservice.dto.enums.TaskStatus;
+import com.taskservice.multitenanttaskservice.dto.task.TaskResponseDTO;
 import com.taskservice.multitenanttaskservice.entity.AssignedTask;
 import com.taskservice.multitenanttaskservice.entity.Task;
-import com.taskservice.multitenanttaskservice.entity.enums.Priority;
-import com.taskservice.multitenanttaskservice.entity.enums.TaskStatus;
+import com.taskservice.multitenanttaskservice.entity.Users.User;
+import com.taskservice.multitenanttaskservice.entity.tenant.Tenant;
+import com.taskservice.multitenanttaskservice.exception.ResourceNotFoundException;
 import com.taskservice.multitenanttaskservice.repository.AssignedTaskRepository;
 import com.taskservice.multitenanttaskservice.repository.TaskRepository;
-import com.taskservice.multitenanttaskservice.serviceclient.service.UserClientService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.taskservice.multitenanttaskservice.repository.UserRepository;
+import com.taskservice.multitenanttaskservice.repository.tenant.TenantRepository;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.Optional;
 
 @Service
+@RequiredArgsConstructor
 public class TaskServiceImpl implements TaskService{
-
-    @Autowired
-    CommonService commonService;
-
-    @Autowired
-    TaskRepository taskRepository;
-
-    @Autowired
-    UserClientService userClientService;
     
-    @Autowired
-    AssignedTaskRepository assignedTaskRepository;
-
+    private final TaskRepository taskRepository;
+    
+    
+    private final AssignedTaskRepository assignedTaskRepository;
+    
+    private final UserRepository userRepository;
+    
+    private final TenantRepository tenantRepository;
+    
+    
+    @PreAuthorize("hasAuthority('CREATE_TASK')")
     @Override
-    public String saveTask(TaskDto dto) {
-        if( !commonService.isManagerOrTl(dto.getLoggedUserId(),dto.getLoggedUserType()))
-        {
-            return ResponseData.generateFailedRes("failed",null, AppConstant.INVALID_LOGGED_IN_USER);
-        }
-        if(CommonUtils.isNullOrBlank(dto.getTaskName()))
-        {
-            return  ResponseData.generateFailedValidationRes("Task Name is Required !");
-        }
-
+    public ResponseEntity<ApiResponse<?>> saveTask(TaskDto dto) {
+        
+        UserContext user = SecurityUserContext.getCurrentUser();
+        String email = user.email();
+        Long tenantId = user.tenantId();
+        
+      
+        Tenant tenant = tenantRepository.findById(tenantId).orElseThrow(
+                () -> new ResourceNotFoundException("Tenant not found"));
+        
+        User currentUser = userRepository.findByEmailAndTenant(email,tenant)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        
+        
         Task task;
-        if(dto.getId() == null)
-        {
-            try {
-                Task existingTask = taskRepository.findByTaskName(dto.getTaskName()).orElseThrow();
-                if(existingTask != null)
-                {
-                    return ResponseData.generateFailedValidationRes("Task Already Exist : "+dto.getTaskName());
-                }
-            }
-            catch(Exception e)
-            {
-
+        if (dto.getId() == null) {
+            Optional<Task> existingTask =
+                    taskRepository.findByTaskNameAndTenantAndIsDeletedFalse(dto.getTaskName(),tenant);
+            if(existingTask.isPresent()){
+                return ApiResponse.generateFailedRes("Task already exists");
             }
             task = new Task();
-            task.setCreatedAt(new Date());
-            task.setCreatedBy(dto.getLoggedUserEmail());
+            task.setCreatedAt(LocalDateTime.now());
+            task.setCreatedBy(currentUser);
             task.setStatus(TaskStatus.CREATED);
-            task.setTaskId(commonService.generateTaskId());
+            task.setIsDeleted(false);
+            task.setTenant(tenant);
 
         }
         else {
-            try{
-                task =  taskRepository.findById(dto.getId()).orElseThrow();
-            }catch(Exception e)
-            {
-                return ResponseData.generateFailedRes("failed",null,"User not found with id : "+dto.getId());
+            
+            Optional<Task> existingTask =
+                    taskRepository.findByTaskNameAndTenantAndIsDeletedFalse(
+                            dto.getTaskName(), tenant
+                    );
+            
+            if (existingTask.isPresent() &&
+                    !existingTask.get().getId().equals(dto.getId())) {
+                return ApiResponse.generateFailedRes("Task already exists");
             }
-            task.setUpdatedAt(new Date());
-            task.setUpdatedBy(dto.getLoggedUserEmail());
+                task =  taskRepository.findByIdAndTenantAndIsDeletedFalse(dto.getId(),tenant).orElseThrow(
+                        ()-> new ResourceNotFoundException("Task not found with id: " + dto.getId())
+                );
+            
+            task.setUpdatedAt(LocalDateTime.now());
+            task.setUpdatedBy(email);
         }
         task.setTaskName(dto.getTaskName());
         task.setPriority(dto.getPriority() == null ? Priority.NORMAL : dto.getPriority());
 
-        try {
-            taskRepository.save(task);
-            return ResponseData.generateSuccessRes("Success",null);
-        }catch(Exception e)
-        {
-            return ResponseData.generateFailedRes("Failed",null,"Server Err");
-        }
-
+        taskRepository.save(task);
+        return ApiResponse.generateSuccessRes(null);
 
     }
-
+    
     @Override
-    public String assignTask(TaskDto dto) {
-        if( !commonService.isManagerOrTl(dto.getLoggedUserId(),dto.getLoggedUserType()))
-        {
-            return ResponseData.generateFailedRes("failed",null, AppConstant.INVALID_LOGGED_IN_USER);
-        }
-        if(dto.getTaskId() == null)
-        {
-            return  ResponseData.generateFailedValidationRes("taskId is required !");
-        }
-        else if(CommonUtils.isNullOrBlank(dto.getUserId()))
-        {
-            return  ResponseData.generateFailedValidationRes("User Id is required !");
-        }
-        if(!taskRepository.existsByTaskId(dto.getTaskId()))
-        {
-            return ResponseData.generateFailedValidationRes("Invalid Task Id !");
-        }
-        try{
-        UserDto userDto = new UserDto();
-        userDto.setUserId(dto.getUserId());
-
-        UserDto user = userClientService.getUserByUserId(userDto);
+    @PreAuthorize("hasAuthority('READ_TASK')")
+    public ResponseEntity<ApiResponse<?>> getTasks() {
+        UserContext user = SecurityUserContext.getCurrentUser();
+        Long tenantId = user.tenantId();
         
-        if(assignedTaskRepository.existsByTaskIdAndUserId(dto.getTaskId(),dto.getUserId()))
-        {
-            return ResponseData.generateFailedValidationRes("Task is already assigned to user");
+        Tenant tenant = tenantRepository.findById(tenantId).orElseThrow(
+                () -> new ResourceNotFoundException("Tenant not found")
+        );
+        List<Task> tasks = taskRepository.findByTenant(tenant);
+        if(CommonUtils.isNullOrEmpty(tasks)){
+            return ApiResponse.generateSuccessRes(null);
         }
-
-            AssignedTask assignedTask = new AssignedTask();
-            assignedTask.setAssignedAt(new Date());
-            assignedTask.setAssignedTo(user.getUserId());
-            assignedTask.setAssignedBy(dto.getLoggedUserEmail());
-            assignedTask.setTaskId(dto.getTaskId());
-            assignedTask.setUserId(dto.getUserId());
-            assignedTask.setStatus(TaskStatus.ASSIGNED);
+        List<TaskResponseDTO> responseList = new ArrayList<>();
+        for(Task task : tasks){
+            TaskResponseDTO taskResponseDTO = new TaskResponseDTO();
+            taskResponseDTO.setId(task.getId());
+            taskResponseDTO.setTaskName(task.getTaskName());
+            taskResponseDTO.setPriority(task.getPriority());
+            taskResponseDTO.setStatus(task.getStatus());
+            taskResponseDTO.setCreatedAt(task.getCreatedAt());
+            taskResponseDTO.setCreatedBy(task.getCreatedBy() != null ?
+                    task.getCreatedBy().getName() : "");
             
-            assignedTaskRepository.save(assignedTask);
-
-
-        return ResponseData.generateSuccessRes("Success",user);
+            responseList.add(taskResponseDTO);
+            
         }
-        catch (Exception e)
-        {
-            return ResponseData.generateFailedRes("failed",null,"Error while fetching User Details");
+        return ApiResponse.generateSuccessRes(responseList);
+    }
+    
+    
+    @Override
+    @Transactional
+    @PreAuthorize("hasAuthority('ASSIGN_TASK')")
+    public ResponseEntity<ApiResponse<?>> assignTask(TaskDto dto) {
+        
+        if (dto.getTaskId() == null) {
+            return ApiResponse.generateFailedRes("Task ID is required");
         }
-
+        
+        if (CommonUtils.isNullOrBlank(dto.getUserId())) {
+            return ApiResponse.generateFailedRes("User ID is required");
+        }
+        
+        UserContext context = SecurityUserContext.getCurrentUser();
+        
+        Long tenantId = context.tenantId();
+        
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Tenant not found"));
+        
+        // Verify task belongs to authenticated tenant
+        Task task = taskRepository
+                .findByIdAndTenantAndIsDeletedFalse(dto.getTaskId(), tenant)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Task not found"));
+        
+        // Verify target user belongs to authenticated tenant
+        User targetUser = userRepository
+                .findByUserIdAndTenant(dto.getUserId(), tenant)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found"));
+        
+        // Prevent duplicate assignment
+        if (assignedTaskRepository.existsByTaskIdAndUserId(
+                task.getId(), targetUser.getUserCode())) {
+            
+            return ApiResponse.generateFailedRes(
+                    "Task is already assigned to user");
+        }
+        
+        AssignedTask assignedTask = new AssignedTask();
+        
+        assignedTask.setTaskId(task.getId());
+        assignedTask.setUserId(targetUser.getUserCode());
+        assignedTask.setAssignedTo(targetUser.getUserCode());
+        assignedTask.setAssignedAt(new Date());
+        assignedTask.setStatus(TaskStatus.ASSIGNED);
+        
+        assignedTaskRepository.save(assignedTask);
+        
+        return ApiResponse.generateSuccessRes(null);
+    }
+    @PreAuthorize("@taskAuthorization.canUpdateTask(" +
+            "#dto.id,authentication.principal.userId)")
+    @Override
+    public ResponseEntity<ApiResponse<?>> testing(String userId, TaskDto dto) {
+        return ApiResponse.generateSuccessRes("Successfully Testing");
     }
 }

@@ -6,6 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface AssignedTaskRepository extends JpaRepository<AssignedTask,Long> {
-    boolean existsByTaskIdAndUserId(String taskId, String userId);
+    boolean existsByTaskIdAndUserId(Long taskId, String userId);
 
 }

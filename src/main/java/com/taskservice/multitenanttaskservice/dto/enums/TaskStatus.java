@@ -1,4 +1,4 @@
-package com.taskservice.multitenanttaskservice.entity.enums;
+package com.taskservice.multitenanttaskservice.dto.enums;
 
 public enum TaskStatus {
     CREATED,

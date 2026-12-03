@@ -1,6 +1,8 @@
 package com.taskservice.multitenanttaskservice.dto;
 
-import com.taskservice.multitenanttaskservice.entity.enums.Priority;
+import com.taskservice.multitenanttaskservice.dto.enums.Priority;
+import com.taskservice.multitenanttaskservice.utils.Status;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -8,26 +10,13 @@ import lombok.Setter;
 @Setter
 public class TaskDto {
     private Long id;
-    private String taskId;
+    private Long taskId;
     private String userId;
+    
+    @NotBlank(message = "task name is required")
     private String taskName;
-    private String loggedUserId;
-    private String loggedUserEmail;
-    private String managerId;
-    private String status;
+    private Status status;
     private Priority priority;
-    private String organizationId;
-    private String loggedUserType;
-
-    public void trim()
-    {
-        taskName = taskName == null ? null : taskName.trim();
-        loggedUserEmail = loggedUserEmail == null ? null : loggedUserEmail.trim();
-        loggedUserId = loggedUserId == null ? null : loggedUserId.trim();
-        managerId = managerId == null ? null : managerId.trim();
-        status = status == null ? null : status.trim();
-        organizationId = organizationId == null ? null : organizationId.trim();
-        loggedUserType = loggedUserType == null ? null : loggedUserType.trim();
-    }
+    
 
 }
