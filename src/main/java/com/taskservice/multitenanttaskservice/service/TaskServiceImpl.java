@@ -160,7 +160,7 @@ public class TaskServiceImpl implements TaskService{
         
         // Verify target user belongs to authenticated tenant
         User targetUser = userRepository
-                .findByUserIdAndTenant(dto.getUserId(), tenant)
+                .findByUserCodeAndTenant(dto.getUserId(), tenant)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("User not found"));
         

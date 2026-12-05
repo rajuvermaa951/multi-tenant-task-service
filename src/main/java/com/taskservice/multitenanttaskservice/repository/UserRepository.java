@@ -42,6 +42,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailAndIsDeletedFalse(@NonNull String email);
     
     Optional<User> findByIdAndIsDeletedFalse(Long id);
-    
-    Optional<User> findByUserIdAndTenant(String userId, Tenant tenant);
+    git
+    Optional<User> findByUserCodeAndTenant(String userId, Tenant tenant);
 }
